@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ "$(uname -s)" = "Linux" ] || die "this script is for Linux; on Windows use install.ps1"
+[ "$(uname -s)" = "Linux" ] || die "this script is for Linux; on Windows use install.ps1, on macOS the .dmg from the releases page"
 [ "$(uname -m)" = "x86_64" ] || die "only x86_64 builds are published so far"
 
 has() { command -v "$1" >/dev/null 2>&1; }

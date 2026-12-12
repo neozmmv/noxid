@@ -38,7 +38,17 @@ adds a menu entry.
 The prebuilt packages need glibc 2.39 or newer: Ubuntu 24.04, Debian 13,
 Fedora 40, a current Arch, or later. On older systems, build with `--local`.
 
-Both scripts take `--version`/`-Version` to pick a release, `--local`/`-Local`
+**macOS** (Apple Silicon): download `noxid-macos-aarch64.dmg` from the
+[latest release](https://github.com/neozmmv/noxid/releases/latest), open it
+and drag Noxid into Applications.
+
+The app is not notarized by Apple, so the first time macOS refuses to open
+it. Open it once, then go to System Settings → Privacy & Security, find
+"Noxid was blocked" near the bottom and click Open Anyway. After that it
+opens normally. Noxid asks for the microphone on first use, and for Screen
+Recording the first time you share your screen.
+
+The Windows and Linux scripts take `--version`/`-Version` to pick a release, `--local`/`-Local`
 to build from a checkout, and `--uninstall`/`-Uninstall`.
 
 ## Using it
@@ -105,6 +115,7 @@ sudo apt install libasound2-dev libpipewire-0.3-dev libjack-jackd2-dev libspa-0.
 ```
 
 Windows needs the MSVC build tools and [NASM](https://www.nasm.us/) on `PATH`.
+macOS needs the Xcode command line tools (`xcode-select --install`).
 
 ```sh
 cd app
@@ -135,7 +146,7 @@ Type `help` in it for the commands.
 ## Releases
 
 Pushing a tag of the form `vX.Y.Z` (for example `v0.1.0`) builds the Windows
-installer, the `.deb`, the `.rpm` and the AppImage, and publishes them as a
+installer, the `.deb`, the `.rpm`, the AppImage and the macOS `.dmg`, and publishes them as a
 GitHub release named "Noxid vX.Y.Z", each with a `.sha256` file. The install scripts check that
 hash before installing anything.
 
