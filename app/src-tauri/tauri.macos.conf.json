@@ -14,5 +14,11 @@
         "trafficLightPosition": { "x": 13, "y": 17 }
       }
     ]
+  },
+  "bundle": {
+    "macOS": {
+      "signingIdentity": "-",
+      "entitlements": "./Entitlements.plist"
+    }
   }
 }
