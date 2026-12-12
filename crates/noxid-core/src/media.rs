@@ -291,12 +291,35 @@ fn wayland() -> bool {
     cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
+/// Runs a call into the capture library to completion on a thread of its
+/// own. On macOS its futures hold Objective-C objects and blocks, which are
+/// not Send, across awaits, and that would keep any task that lists or opens
+/// a capture off `tokio::spawn` and out of Tauri's commands.
+async fn off_thread<T, F>(call: impl FnOnce() -> F + Send + 'static) -> Result<T>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<T>>,
+{
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || runtime.block_on(call())).await?
+}
+
+/// The capture library's display or window list, through [`off_thread`].
+async fn listing<T, E, F>(list: fn() -> F) -> Result<T>
+where
+    T: Send + 'static,
+    E: std::fmt::Display,
+    F: Future<Output = std::result::Result<T, E>> + 'static,
+{
+    off_thread(move || async move { list().await.map_err(|e| anyhow::anyhow!("{e:#}")) }).await
+}
+
 /// A guess at the size of the screen the portal will capture, which the
 /// ladder is cut from before the capture starts. XWayland's monitors are the
 /// best hint there is; the biggest is the safe one, since the ladder only
 /// steps down from it.
 async fn portal_display() -> Display {
-    let size = capture::displays()
+    let size = listing(capture::displays)
         .await
         .ok()
         .and_then(|all| {
@@ -319,7 +342,7 @@ pub async fn displays() -> Result<Vec<Display>> {
     if wayland() {
         return Ok(vec![portal_display().await]);
     }
-    let displays = capture::displays().await.map_err(|e| anyhow::anyhow!("{e:#}"))?;
+    let displays = listing(capture::displays).await?;
     Ok(displays
         .into_iter()
         .map(|d| Display {
@@ -353,7 +376,7 @@ pub async fn windows() -> Vec<Display> {
         .ok()
         .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
         .unwrap_or_default();
-    match capture::windows().await {
+    match listing(capture::windows).await {
         Ok(windows) => windows
             .into_iter()
             .filter(|w| w.app.to_lowercase() != own)
@@ -414,7 +437,7 @@ pub async fn window_exists(id: &str) -> bool {
     }
     #[cfg(not(windows))]
     {
-        match capture::windows().await {
+        match listing(capture::windows).await {
             Ok(windows) => windows.iter().any(|w| w.id == id),
             Err(_) => true,
         }
@@ -535,24 +558,29 @@ async fn dshow_still(name: &str, width: u32) -> Result<(Size, Vec<u8>)> {
 /// Opens `config`, keeps the newest picture after `settle` (or the first one,
 /// for no settling), and closes the capture again.
 async fn capture_still(config: &capture::Config, width: u32, settle: Duration) -> Result<(Size, Vec<u8>)> {
-    let mut stream = capture::open(config).await.map_err(|e| anyhow::anyhow!("{e:#}"))?;
-    let read = async {
-        let started = std::time::Instant::now();
-        loop {
-            let frame = stream
-                .read()
-                .await
-                .map_err(|e| anyhow::anyhow!("{e:#}"))?
-                .context("the capture ended before its first picture")?;
-            if started.elapsed() >= settle {
-                return anyhow::Ok(frame);
+    let config = config.clone();
+    let frame = off_thread(move || async move {
+        let mut stream = capture::open(&config).await.map_err(|e| anyhow::anyhow!("{e:#}"))?;
+        let read = async {
+            let started = std::time::Instant::now();
+            loop {
+                let frame = stream
+                    .read()
+                    .await
+                    .map_err(|e| anyhow::anyhow!("{e:#}"))?
+                    .context("the capture ended before its first picture")?;
+                if started.elapsed() >= settle {
+                    return anyhow::Ok(frame);
+                }
             }
-        }
-    };
-    let frame = tokio::time::timeout(PREVIEW_TIMEOUT + settle, read)
-        .await
-        .context("no picture arrived in time")??;
-    drop(stream);
+        };
+        let frame = tokio::time::timeout(PREVIEW_TIMEOUT + settle, read)
+            .await
+            .context("no picture arrived in time")??;
+        drop(stream);
+        Ok(frame)
+    })
+    .await?;
     shrink(&frame, width)
 }
 
@@ -778,7 +806,11 @@ pub async fn resolve_camera(id: &str) -> Result<CameraSource> {
         });
     }
 
-    let native = capture::open(&camera_config(Some(id))).await.map(drop);
+    let config = camera_config(Some(id));
+    let native = off_thread(move || async move {
+        capture::open(&config).await.map(drop).map_err(|e| anyhow::anyhow!("{e:#}"))
+    })
+    .await;
     let Err(error) = native else {
         return Ok(CameraSource {
             id: id.to_string(),
