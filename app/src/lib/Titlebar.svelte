@@ -13,7 +13,12 @@
   // The window's own bar, drawn by the app so it sits in the night palette
   // rather than the system's. The empty stretch drags the window, and a
   // double-click on it maximizes, as a native bar would.
+  //
+  // On macOS the system's own traffic lights sit over the bar's left end
+  // instead (see tauri.macos.conf.json), so the bar draws neither its own
+  // buttons nor the wordmark there: the bar is left to drag by.
   const win = getCurrentWindow();
+  const mac = navigator.userAgent.includes("Mac");
   let maximized = $state(false);
   // A newer release's tag, once one is found.
   let update = $state<string | null>(null);
@@ -35,10 +40,12 @@
 </script>
 
 <header class="titlebar" data-tauri-drag-region>
-  <span class="mark" data-tauri-drag-region>
-    <span class="ring" aria-hidden="true" data-tauri-drag-region></span>
-    Noxid
-  </span>
+  {#if !mac}
+    <span class="mark" data-tauri-drag-region>
+      <span class="ring" aria-hidden="true" data-tauri-drag-region></span>
+      Noxid
+    </span>
+  {/if}
 
   <div class="controls">
     {#if update}
@@ -51,19 +58,21 @@
         Update
       </button>
     {/if}
-    <button aria-label="Minimize" onclick={() => win.minimize()}>
-      <Minus size={16} strokeWidth={1.5} aria-hidden="true" />
-    </button>
-    <button aria-label={maximized ? "Restore" : "Maximize"} onclick={() => win.toggleMaximize()}>
-      {#if maximized}
-        <Copy size={13} strokeWidth={1.5} aria-hidden="true" />
-      {:else}
-        <Square size={13} strokeWidth={1.5} aria-hidden="true" />
-      {/if}
-    </button>
-    <button class="close" aria-label="Close" onclick={() => win.close()}>
-      <X size={17} strokeWidth={1.5} aria-hidden="true" />
-    </button>
+    {#if !mac}
+      <button aria-label="Minimize" onclick={() => win.minimize()}>
+        <Minus size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+      <button aria-label={maximized ? "Restore" : "Maximize"} onclick={() => win.toggleMaximize()}>
+        {#if maximized}
+          <Copy size={13} strokeWidth={1.5} aria-hidden="true" />
+        {:else}
+          <Square size={13} strokeWidth={1.5} aria-hidden="true" />
+        {/if}
+      </button>
+      <button class="close" aria-label="Close" onclick={() => win.close()}>
+        <X size={17} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    {/if}
   </div>
 </header>
 
@@ -99,8 +108,10 @@
     border-radius: 50%;
   }
 
+  /* Kept to the right end even with no wordmark before it, as on macOS. */
   .controls {
     display: flex;
+    margin-left: auto;
   }
 
   .controls button {
