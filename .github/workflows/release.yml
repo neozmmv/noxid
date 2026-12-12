@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       # The version and components come from rust-toolchain.toml.
@@ -75,6 +75,11 @@ jobs:
             # run on, and install.sh checks for exactly that (2.39).
             os: ubuntu-24.04
             bundles: deb,rpm,appimage
+          # Apple Silicon only; the runner is arm64. Ad-hoc signed (see
+          # tauri.macos.conf.json), not notarized.
+          - name: macos-aarch64
+            os: macos-latest
+            bundles: dmg
     steps:
       - uses: actions/checkout@v4
       - name: rust
@@ -137,6 +142,16 @@ jobs:
           cp scripts/install.sh dist/install.sh
           cd dist
           for f in *; do sha256sum "$f" > "$f.sha256"; done
+          ls -l
+
+      - name: stage (macos)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp target/release/bundle/dmg/*.dmg "dist/noxid-${{ matrix.name }}.dmg"
+          cd dist
+          for f in *; do shasum -a 256 "$f" > "$f.sha256"; done
           ls -l
 
       - uses: actions/upload-artifact@v4
